@@ -1,0 +1,5 @@
+# For converting the music, rendering the pictures and the test tools. Building the ROM needs none of these.
+# These exact versions made the files in gen/. They need Python 3.12 or later.
+numpy==2.6.0
+pillow==13.0.0
+scipy==1.18.1

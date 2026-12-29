@@ -1,0 +1,20 @@
+# The two programs SGDK needs on the computer that builds: the Z80 assembler and a converter of binary files to source.
+# A project of its own, because it uses the computer's compiler and not the console's.
+cmake_minimum_required(VERSION 3.22)
+project(host_tools C CXX)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
+file(GLOB sjasm_sources ${SGDK}/tools/sjasm/src/*.cpp)
+add_executable(sjasm ${sjasm_sources})
+add_executable(bintos ${SGDK}/tools/bintos/src/bintos.c)
+target_compile_options(sjasm PRIVATE -w)
+target_compile_options(bintos PRIVATE -w)
+if(MINGW)
+    target_compile_definitions(sjasm PRIVATE MINGW)
+    target_link_options(sjasm PRIVATE -static)
+    target_link_options(bintos PRIVATE -static)
+else()
+    target_compile_definitions(sjasm PRIVATE MAX_PATH=4096)
+endif()

@@ -7,12 +7,81 @@ then shows the credits. START in the credits plays it again. NTSC and PAL consol
 
 ## Build
 
-    make                    # needs m68k-elf-gcc and m68k-elf-binutils (Homebrew)
-    tools/build_art.sh      # only after changing tools/art: renders the pictures again into gen/
+You need CMake 3.22 or later, `m68k-elf-gcc` with `m68k-elf-binutils`, a C and C++ compiler for your own computer, Python 3.8 or later, and Java 8
+or later (for SGDK's resource compiler). How to get them is described below for each system.
 
-`.venv` holds numpy, scipy and pillow. SGDK is in `third_party/SGDK`; its `libmd.a` must be built with `-fno-late-combine-instructions`,
-because GCC 16.2 otherwise turns `*d++ = *s++` copies into writes to the wrong address. `tools/checkcode.sh` stops the build if that
-instruction ever comes back.
+### 1. Get the source
+
+SGDK is a submodule in `third_party/SGDK`, so clone with
+
+    git clone --recurse-submodules <address of this repository>
+
+or, in a clone that was made without it:
+
+    git submodule update --init
+
+### 2. Install the tools
+
+**macOS**, with [Homebrew](https://brew.sh):
+
+    xcode-select --install      # Apple's compiler, if it isn't there yet
+    brew bundle                 # everything in the Brewfile
+
+If `JAVA_HOME` already names a Java, `HOMEBREW_BUNDLE_CASK_SKIP=temurin brew bundle` doesn't install another one.
+
+**Linux and other Unix systems.** Homebrew has the cross compiler ready-made for Linux too (x86-64 and ARM), and then `brew bundle` is all you need
+besides your distribution's own C++ compiler. Without Homebrew, install the other tools from your distribution and build the cross compiler once:
+
+    # Debian, Ubuntu
+    sudo apt install build-essential curl git cmake python3 python3-venv default-jre-headless libgmp-dev libmpfr-dev libmpc-dev zlib1g-dev
+    # Fedora
+    sudo dnf install gcc gcc-c++ make curl git cmake python3 java-latest-openjdk-headless gmp-devel mpfr-devel libmpc-devel zlib-devel
+    # Arch
+    sudo pacman -S --needed base-devel curl git cmake python jre-openjdk-headless gmp mpfr libmpc zlib
+
+    tools/toolchain.sh ~/m68k-elf                 # binutils and GCC from source
+    export PATH="$HOME/m68k-elf/bin:$PATH"        # also put this line into ~/.profile
+
+On Arch the AUR packages `m68k-elf-binutils` and `m68k-elf-gcc` do as well. A `m68k-linux-gnu-gcc` is a different compiler and won't work.
+
+**Windows**, with [MSYS2](https://www.msys2.org). MSYS2 has no package of `m68k-elf-gcc`, so here too it is built once from source. Install MSYS2,
+and Java from a normal Windows terminal:
+
+    winget install EclipseAdoptium.Temurin.25.JRE
+
+Everything else happens in the shell called **MSYS2 UCRT64** (not "MSYS2 MSYS"), in a folder without spaces in its name:
+
+    pacman -Syu                                   # if it closes the window, open it again and repeat
+    pacman -S --needed base-devel git curl mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,python,gmp,mpfr,mpc,zlib}
+
+    tools/toolchain.sh ~/m68k-elf                 # binutils and GCC from source; slow on Windows
+    echo 'export PATH="$HOME/m68k-elf/bin:$PATH"' >> ~/.bashrc
+    source ~/.bashrc
+
+### 3. Build the ROM
+
+    cmake -B build
+    cmake --build build --parallel
+
+The result is `sum_of_sines.bin`, in `build/` and copied to the project folder. If the cross compiler isn't on the PATH, add
+`-DM68K_PREFIX=/path/to/bin/m68k-elf-` to the first command.
+
+SGDK's library is compiled from the submodule into `build/`; the `libmd.a` that comes with SGDK is not used. GCC 16 needs
+`-fno-late-combine-instructions`, because it otherwise turns `*d++ = *s++` copies into writes to the wrong address. CMake adds the flag where the compiler
+knows it, and `tools/checkcode.py` stops the build if such an instruction ever comes back.
+
+### Changing the music or the pictures
+
+`gen/` holds the converted song and the rendered pictures, so the ROM builds without this part. To make them again you need Python 3.12 or later and
+the packages in `requirements.txt`:
+
+    python3 -m venv .venv
+    .venv/bin/pip install -r requirements.txt     # MSYS2: pacman -S mingw-w64-ucrt-x86_64-python-{numpy,scipy,pillow} instead, without the venv
+    cmake -B build --fresh                        # finds .venv
+
+    cmake --build build --target song             # after changing music/ or tools/song.py, tools/score.py
+    cmake --build build --target art              # after changing tools/art
+    cmake --build build                           # and then the ROM
 
 ## How it works
 
@@ -37,11 +106,15 @@ VDP where the beam is before every transfer.
 
 ## Test
 
-    .venv/bin/python tools/exodus.py sum_of_sines.bin build/t --frames 0-17400/60 --stop 17600 --wav 1      # pictures and sound out of ../Exodus
-    .venv/bin/python tools/listen.py build/t 1                                                              # against the console recording
-    .venv/bin/python tools/drift.py build/t build/song                                                      # against `make DEFS=-DSONG_ONLY ROM=build/song.bin`
-    make DEFS=-DBEGIN=190 ROM=build/part.bin                                                                # begins at 3:10, without sound
+These tools drive [Exodus](https://www.exodusemulator.com) in its Mac version, built in `../Exodus` (or `$EXODUS_SOURCE`). They need the `.venv` from above.
 
-After building with `DEFS`, `touch src/*.c` before the next plain `make`.
+    .venv/bin/python tools/exodus.py sum_of_sines.bin build/t --frames 0-17400/60 --stop 17600 --wav 1      # pictures and sound
+    .venv/bin/python tools/listen.py build/t 1                                                              # against the console recording
+
+Test versions of the ROM are built in folders of their own and don't touch `sum_of_sines.bin`:
+
+    cmake -B build/part -DROM_DEFS=BEGIN=190 && cmake --build build/part        # begins at 3:10, without sound
+    cmake -B build/song -DROM_DEFS=SONG_ONLY && cmake --build build/song        # the music without pictures
+    .venv/bin/python tools/drift.py build/t build/s                             # does the music slip? (recordings of the whole film and of SONG_ONLY)
 
 A preview film: record with `--frames 0-20400/2 --wav 1 --scale 1`, then `tools/mix.py DIR` and `swift tools/video.swift DIR out.mp4 2`.

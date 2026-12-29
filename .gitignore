@@ -1,0 +1,5 @@
+/build/
+/.venv/
+/sum_of_sines.bin
+__pycache__/
+.DS_Store

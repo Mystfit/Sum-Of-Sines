@@ -5,6 +5,6 @@ song_data:
         .incbin "gen/song.bin"
         .balign 2
 player_data:
-        .incbin "gen/player.bin"
+        .incbin "player.bin"
 player_end:
         .balign 2
