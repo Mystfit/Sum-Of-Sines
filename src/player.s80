@@ -1,0 +1,210 @@
+; Sum of Sines: the Z80 plays the whole song from the cartridge. See tools/song.py for the format.
+;
+; One tick is six steps of the YM2612's timer A (113 us, 403 cycles). Every tick sends one sample to the DAC and at most one
+; write to a sound chip. The song passes through a 4 KB ring, because the cartridge can't be read while the 68000 fills video
+; memory: that would hold the Z80 still and the DAC with it. The vertical interrupt tells where the beam is, and the ring is
+; only filled between ticks "lo" and "lo + len" after it, when the 68000 promises not to use DMA.
+
+RING    equ 1000h               ; to 1FFFh. "res 5 / set 4" on the high byte wraps a pointer
+YMA     equ 4000h
+
+        MACRO GET               ; 29 cycles: the next byte of the song
+        ld a,(hl)
+        inc hl
+        res 5,h
+        set 4,h
+        ENDM
+
+        org 0
+        di
+        im 1
+        ld sp,0FF0h
+        jp start
+
+        ds 38h-$
+        push af                 ; the beam reached line 224
+        xor a
+        ld (win),a
+        pop af
+        ei
+        ret
+
+        ds 50h-$
+bank    db 0                    ; 50h  set by the 68000: where the song starts, in units of 32 KB
+lo      db 0                    ; 51h
+len     db 0                    ; 52h
+go      db 0                    ; 53h
+ready   db 0                    ; 54h  the ring is full, the song can start
+win     db 0                    ; 55h  ticks since the vertical interrupt
+
+setbank:                        ; bank number in A
+        ld hl,6000h
+        ld (hl),a
+        rrca
+        ld (hl),a
+        rrca
+        ld (hl),a
+        rrca
+        ld (hl),a
+        rrca
+        ld (hl),a
+        rrca
+        ld (hl),a
+        rrca
+        ld (hl),a
+        rrca
+        ld (hl),a
+        ld (hl),0
+        ld hl,8000h
+        ret
+
+start:
+        ld ix,0E00h             ; a queue for the PSG, 256 bytes
+        ld iy,0E00h
+        ld a,(lo)
+        ld (sublo+1),a
+        ld a,(len)
+        ld (cplen+1),a
+        ld a,(bank)
+        exx
+        call setbank
+        ld de,RING
+        ld bc,3800              ; first filling; the reader stands at the start of the ring
+fill    ldi
+        jp pe,fill
+        exx
+        ld hl,RING
+        ld bc,128               ; nothing to wait for, the DAC at rest
+        ld a,24h
+        ld (YMA),a
+        ld a,(1024-6)>>2
+        call data
+        ld a,25h
+        ld (YMA),a
+        ld a,(1024-6)&3
+        call data
+        ld a,1
+        ld (ready),a
+hold    ld a,(go)
+        or a
+        jr z,hold
+        ei
+        halt                    ; start exactly with a frame
+        ld a,27h
+        ld (YMA),a
+        ld a,15h
+        call data
+        ld a,2Ah
+        ld (YMA),a
+        jp tick
+data    ld (YMA+1),a
+        push af
+        pop af
+        push af
+        pop af
+        ret
+
+tick    ld a,(YMA)
+        rrca
+        jr nc,tick
+        ld a,c
+        ld (YMA+1),a            ; register 2Ah was chosen at the end of the last tick, so the sample goes out at once
+        di
+        ld a,(win)
+        inc a
+        ld (win),a
+        ei
+        ld e,a
+        ld a,27h
+        ld (YMA),a
+        ld a,15h
+        ld (YMA+1),a            ; timer A: clear the flag, keep running
+        ld a,b
+        or a
+        jr z,next
+        dec b
+        jr filltick
+
+next    GET
+        or a
+        jr z,special
+        ld c,a
+filltick:
+        ld a,2Ah
+        ld (YMA),a
+        ld a,e
+sublo   sub 0
+cplen   cp 0
+        jr nc,tick
+        ld a,e
+        and 7
+        jr nz,refill
+        ld a,iyl
+        cp ixl
+        jr z,refill
+        ld a,(iy+0)             ; the PSG hangs on the bus of the 68000, so it has to wait for the same moment as the cartridge
+        ld (7F11h),a
+        inc iyl
+        jp tick
+refill  ld a,h
+        exx
+        sub d
+        and 15
+        dec a
+        jr z,full               ; the writer is one page behind the reader
+        ldi
+        ldi
+        ldi
+        ldi
+        res 5,d
+        set 4,d
+        bit 7,h
+        jr z,newbank
+full    exx
+        jp tick
+newbank ld a,(bank)
+        inc a
+        ld (bank),a
+        call setbank
+        exx
+        jp tick
+
+special GET
+        dec a
+        jr z,ym1
+        dec a
+        jr z,ym2
+        dec a
+        jr z,psg
+        dec a
+        jr z,rest
+finis   ld a,2Ah                ; the end: stay quiet
+        ld (YMA),a
+        ld a,128
+        ld (YMA+1),a
+        di
+        halt
+        jr finis
+rest    GET
+        dec a
+        ld b,a
+        ld c,128
+        jr filltick
+ym1     GET
+        ld (YMA),a
+        GET
+        ld (YMA+1),a
+        jr after
+ym2     GET
+        ld (YMA+2),a
+        GET
+        ld (YMA+3),a
+        jr after
+psg     GET
+        ld (ix+0),a
+        inc ixl
+after   GET                     ; the sample that belongs to this tick
+        ld c,a
+        ld a,2Ah
+        ld (YMA),a
+        jp tick
