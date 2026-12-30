@@ -1,10 +1,13 @@
 # Sum of Sines for the Mega Drive.
 #
-#   cmake -B build                        looks for the compilers
+#   cmake -B build                        looks for the compilers (on Windows: cmake -G Ninja -B build)
 #   cmake --build build                   builds build/sum_of_sines.bin and copies it to sum_of_sines.bin
 #   cmake --build build --target song     converts the music again    (needs the packages in requirements.txt;
 #   cmake --build build --target art      renders the pictures again   the results of both are kept in gen/)
 cmake_minimum_required(VERSION 3.22)
+if(CMAKE_GENERATOR MATCHES "Visual Studio|NMake")      # what CMake takes on Windows when it isn't told
+    message(FATAL_ERROR "${CMAKE_GENERATOR} can't build for the Mega Drive. Delete ${CMAKE_BINARY_DIR} and use Ninja: cmake -G Ninja -B build")
+endif()
 if(NOT CMAKE_TOOLCHAIN_FILE)
     set(CMAKE_TOOLCHAIN_FILE ${CMAKE_CURRENT_SOURCE_DIR}/cmake/m68k-elf.cmake)
 endif()

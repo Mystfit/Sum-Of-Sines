@@ -21,7 +21,8 @@ then shows the credits. START in the credits plays it again. NTSC and PAL consol
 ## Build
 
 You need CMake 3.22 or later, `m68k-elf-gcc` with `m68k-elf-binutils`, a C and C++ compiler for your own computer, Python 3.8 or later, and Java 8
-or later (for SGDK's resource compiler). How to get them is described below for each system.
+or later (for SGDK's resource compiler). How to get them is described below for each system. On Windows SGDK
+brings the compiler for the console along, and none for your own computer is needed.
 
 ### 1. Get the source
 
@@ -57,23 +58,50 @@ besides your distribution's own C++ compiler. Without Homebrew, install the othe
 
 On Arch the AUR packages `m68k-elf-binutils` and `m68k-elf-gcc` do as well. A `m68k-linux-gnu-gcc` is a different compiler and won't work.
 
-**Windows**, with [MSYS2](https://www.msys2.org). MSYS2 has no package of `m68k-elf-gcc`, so here too it is built once from source. Install MSYS2,
-and Java from a normal Windows terminal:
+**Windows.** SGDK brings a cross compiler for Windows (GCC 13.2) in `third_party/SGDK/bin`, so step 1 has already fetched it. There is no need to
+download an SGDK release. What is left comes from a normal PowerShell window; leave out what you already have (any Java from version 8 on will do):
 
+    winget install Kitware.CMake
+    winget install Ninja-build.Ninja
+    winget install Python.Python.3.14
     winget install EclipseAdoptium.Temurin.25.JRE
 
-Everything else happens in the shell called **MSYS2 UCRT64** (not "MSYS2 MSYS"), in a folder without spaces in its name:
+Open a new window afterwards, so that it knows the new PATH, and go on with step 3.
+
+This ROM has the same music and scenes as the released one, but isn't the same file: GCC 13.2 writes different code, some scenes draw more or fewer
+pictures a second, and movements that go on with every picture (the wobble of the face, waves, sparks) run differently. To get the released ROM byte
+for byte, build the compiler yourself:
+
+<details>
+<summary><b>Windows with a compiler built from source</b> (optional)</summary>
+
+This needs [MSYS2](https://www.msys2.org), about 4 GB of disk space, and some patience: the compiler took 12 minutes on a computer with 16 threads.
+Install MSYS2, and Java if there is none, from PowerShell:
+
+    winget install MSYS2.MSYS2
+    winget install EclipseAdoptium.Temurin.25.JRE
+
+Everything else, step 3 too, happens in the shell called **MSYS2 UCRT64** in the start menu (not "MSYS2 MSYS"), in a folder without spaces in its name.
+`C:\Code` is called `/c/Code` there.
 
     pacman -Syu                                   # if it closes the window, open it again and repeat
     pacman -S --needed base-devel git curl mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,python,gmp,mpfr,mpc,zlib}
 
-    tools/toolchain.sh ~/m68k-elf                 # binutils and GCC from source; slow on Windows
+    tools/toolchain.sh ~/m68k-elf                 # binutils and GCC from source
     echo 'export PATH="$HOME/m68k-elf/bin:$PATH"' >> ~/.bashrc
     source ~/.bashrc
 
+`build/toolchain` (1.6 GB) can be deleted afterwards. If you cloned with Git for Windows, MSYS2's own `git` shows every text file as changed, because
+of the line ends. Nothing has happened to them; just keep using the `git` you cloned with.
+
+A compiler that is found on the PATH goes before the one from SGDK. A build folder remembers its compiler, so to change it, add `--fresh` to the first
+command of step 3.
+
+</details>
+
 ### 3. Build the ROM
 
-    cmake -B build
+    cmake -B build                                # Windows: cmake -G Ninja -B build
     cmake --build build --parallel
 
 The result is `sum_of_sines.bin`, in `build/` and copied to the project folder. If the cross compiler isn't on the PATH, add
@@ -89,12 +117,14 @@ knows it, and `tools/checkcode.py` stops the build if such an instruction ever c
 the packages in `requirements.txt`:
 
     python3 -m venv .venv
-    .venv/bin/pip install -r requirements.txt     # MSYS2: pacman -S mingw-w64-ucrt-x86_64-python-{numpy,scipy,pillow} instead, without the venv
-    cmake -B build --fresh                        # finds .venv
+    .venv/bin/pip install -r requirements.txt     # Windows: .venv\Scripts\pip
+    cmake -B build --fresh                        # finds .venv; Windows: with -G Ninja
 
     cmake --build build --target song             # after changing music/ or tools/song.py, tools/score.py
     cmake --build build --target art              # after changing tools/art
     cmake --build build                           # and then the ROM
+
+In MSYS2, `pacman -S mingw-w64-ucrt-x86_64-python-{numpy,scipy,pillow}` takes the place of the venv.
 
 ## How it works
 

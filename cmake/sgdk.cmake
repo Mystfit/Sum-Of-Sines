@@ -10,7 +10,7 @@ endif()
 
 find_program(JAVA java HINTS ENV JAVA_HOME PATH_SUFFIXES bin NO_DEFAULT_PATH)
 if(CMAKE_HOST_WIN32)      # MSYS2's shells don't take over the PATH of Windows
-    file(GLOB java_folders "$ENV{ProgramW6432}/Eclipse Adoptium/*/bin" "$ENV{ProgramW6432}/Java/*/bin")
+    file(GLOB java_folders "$ENV{ProgramW6432}/Eclipse Adoptium/*/bin" "$ENV{ProgramW6432}/Java/*/bin" "$ENV{ProgramW6432}/Microsoft/jdk-*/bin")
 endif()
 find_program(JAVA java HINTS ${java_folders} /home/linuxbrew/.linuxbrew/opt/openjdk/bin /opt/homebrew/opt/openjdk/bin /usr/local/opt/openjdk/bin)
 if(JAVA)      # on a Mac without Java, /usr/bin/java is there but only says where to get one
@@ -21,17 +21,23 @@ if(NOT JAVA OR NOT java_result EQUAL 0)
     message(FATAL_ERROR "No working java was found: SGDK's resource compiler needs version 8 or later (see README.md)")
 endif()
 
-# sjasm and bintos, built by the computer's own compiler
-include(ExternalProject)
-set(host_bin ${PROJECT_BINARY_DIR}/host-tools)
-set(SJASM  ${host_bin}/sjasm${CMAKE_HOST_EXECUTABLE_SUFFIX})
-set(BINTOS ${host_bin}/bintos${CMAKE_HOST_EXECUTABLE_SUFFIX})
-ExternalProject_Add(host_tools
-    SOURCE_DIR ${PROJECT_SOURCE_DIR}/cmake/host-tools
-    BINARY_DIR ${host_bin}
-    CMAKE_ARGS -DSGDK=${SGDK} -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=${host_bin}
-    INSTALL_COMMAND ""
-    BUILD_BYPRODUCTS ${SJASM} ${BINTOS})
+# sjasm and bintos: SGDK's own together with its compiler, otherwise built by the computer's compiler
+if(M68K_BUNDLED)
+    set(SJASM  ${SGDK}/bin/sjasm.exe)
+    set(BINTOS ${SGDK}/bin/bintos.exe)
+    add_custom_target(host_tools)
+else()
+    include(ExternalProject)
+    set(host_bin ${PROJECT_BINARY_DIR}/host-tools)
+    set(SJASM  ${host_bin}/sjasm${CMAKE_HOST_EXECUTABLE_SUFFIX})
+    set(BINTOS ${host_bin}/bintos${CMAKE_HOST_EXECUTABLE_SUFFIX})
+    ExternalProject_Add(host_tools
+        SOURCE_DIR ${PROJECT_SOURCE_DIR}/cmake/host-tools
+        BINARY_DIR ${host_bin}
+        CMAKE_ARGS -DSGDK=${SGDK} -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=${host_bin}
+        INSTALL_COMMAND ""
+        BUILD_BYPRODUCTS ${SJASM} ${BINTOS})
+endif()
 
 foreach(kind c s s80)                # folder by folder from the top, like makelib.gen: the order decides where things end up in the ROM
     file(GLOB sgdk_${kind} CONFIGURE_DEPENDS ${SGDK}/src/*.${kind})

@@ -34,13 +34,14 @@ step() {    # log file, command...
 
 fetch "$GNU/binutils/binutils-$BINUTILS.tar.xz" $BINUTILS_SHA
 fetch "$GNU/gcc/gcc-$GCC/gcc-$GCC.tar.xz" $GCC_SHA
-export MAKEINFO=true                            # no manuals
+# No manuals. This has to be given to make: configure replaces a MAKEINFO that isn't the real one by a script that fails.
+make="make MAKEINFO=true"
 PATH="$prefix/bin:$PATH"
 
 echo "Building binutils $BINUTILS"
 rm -rf build-binutils; mkdir build-binutils
 step binutils.log sh -c "cd build-binutils && ../binutils-$BINUTILS/configure $host --target=m68k-elf --prefix='$prefix' \
-    --with-cpu=m68000 --disable-multilib --disable-nls --disable-werror --disable-gdb --enable-plugins && make -j$jobs && make install"
+    --with-cpu=m68000 --disable-multilib --disable-nls --disable-werror --disable-gdb --enable-plugins && $make -j$jobs && $make install"
 
 echo "Building gcc $GCC, this takes a while"
 rm -rf build-gcc; mkdir build-gcc
@@ -48,7 +49,7 @@ step gcc.log sh -c "cd build-gcc && ../gcc-$GCC/configure $host --target=m68k-el
     --with-cpu=m68000 --disable-multilib --enable-languages=c,lto --enable-lto --without-headers --with-newlib --with-gnu-as --with-gnu-ld \
     --disable-nls --disable-shared --disable-threads --disable-libssp --disable-libquadmath --disable-libgomp --disable-libatomic \
     --disable-libcc1 --without-isl --without-zstd --with-system-zlib $GCC_OPTIONS \
-    && make -j$jobs all-gcc all-target-libgcc && make install-strip-gcc install-target-libgcc"
+    && $make -j$jobs all-gcc all-target-libgcc && $make install-strip-gcc install-target-libgcc"
 
 rm -rf build-binutils build-gcc
 "$prefix/bin/m68k-elf-gcc" --version | head -1
